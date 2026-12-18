@@ -1,4 +1,4 @@
-package es.dam.psp.ut2.practicas
+package practicas
 
 import kotlin.random.Random
 
@@ -25,12 +25,17 @@ class Meta {
      * Varios hilos llaman a este método a la vez: protégelo.
      */
     fun llegar(nombre: String): Int {
-        TODO("Práctica 1.a")
+        synchronized(this) {
+            llegadas.add(nombre)
+            return llegadas.size
+        }
     }
 
     /** Número de corredores que han llegado. También debe estar protegido. */
     fun llegados(): Int {
-        TODO("Práctica 1.a")
+        synchronized(this) {
+            return llegadas.size
+        }
     }
 
     /** Copia de la lista de llegadas, hecha dentro del cerrojo para que nadie la cambie a la vez. */
@@ -43,9 +48,27 @@ class Corredor(nombre: String, private val meta: Meta) : Thread(nombre) {
 
     override fun run() {
         // TODO b: bucle de carrera. Mientras metros < DISTANCIA: dormir entre 100 y 300 ms y
-        //  avanzar Random.nextInt(1, 11) (sin pasar de DISTANCIA). Al llegar, llamar a
-        //  meta.llegar(name) y mostrar el puesto.
-        //  Si le interrumpen (InterruptedException), mostrar "<nombre> se retira en X m" y terminar.
+        // avanzar Random.nextInt(1, 11) (sin pasar de DISTANCIA). Al llegar, llamar a
+        // meta.llegar(name) y mostrar el puesto.
+        // Si le interrumpen (InterruptedException), mostrar "<nombre> se retira en X m" y terminar.
+
+        try {
+            while (metros < DISTANCIA) {
+                sleep(Random.nextLong(100, 301))
+
+                metros += Random.nextInt(1, 11)
+
+                if (metros > DISTANCIA) {
+                    metros = DISTANCIA
+                }
+            }
+
+            val puesto = meta.llegar(name)
+            println("$name llega en el puesto $puesto")
+
+        } catch (e: InterruptedException) {
+            println("$name se retira en $metros m")
+        }
     }
 }
 
@@ -54,10 +77,40 @@ fun main() {
     val corredores = listOf("Ana", "Bruno", "Carla", "David", "Elena", "Fran").map { Corredor(it, meta) }
 
     // TODO c: arranca a todos los corredores.
+    for (corredor in corredores) {
+        corredor.start()
+    }
 
     // TODO c: el hilo main hace de juez. Cada 500 ms muestra una línea con el estado (state) y los
-    //  metros de cada corredor. Cuando meta.llegados() >= PODIO, interrumpe a los que sigan vivos
-    //  (isAlive) y sale del bucle.
+    // metros de cada corredor. Cuando meta.llegados() >= PODIO, interrumpe a los que sigan vivos
+    // (isAlive) y sale del bucle.
+
+    while (meta.llegados() < PODIO) {
+        Thread.sleep(500)
+
+        println("\n--- ESTADO DE LA CARRERA ---")
+
+        for (corredor in corredores) {
+            println("${corredor.name}: ${corredor.state} - ${corredor.metros} metros")
+        }
+    }
+
+    for (corredor in corredores) {
+        if (corredor.isAlive) {
+            corredor.interrupt()
+        }
+    }
 
     // TODO d: espera a que terminen todos (join) y muestra la clasificación final.
+    for (corredor in corredores) {
+        corredor.join()
+    }
+
+    println("\n=== CLASIFICACIÓN FINAL ===")
+
+    val clasificacion = meta.clasificacion()
+
+    for (i in clasificacion.indices) {
+        println("${i + 1}º puesto: ${clasificacion[i]}")
+    }
 }
