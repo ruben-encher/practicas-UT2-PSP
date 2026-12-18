@@ -1,6 +1,8 @@
-package es.dam.psp.ut2.practicas
+package practicas
 
 import kotlin.concurrent.thread
+import java.util.ArrayDeque
+import java.util.concurrent.ArrayBlockingQueue
 
 /**
  * Práctica 3 · La panadería (productor-consumidor). Código de partida: completa los TODO
@@ -24,24 +26,49 @@ interface Mostrador {
 }
 
 /** TODO a: implementación con synchronized + wait() / notifyAll() sobre una ArrayDeque. */
+
 class MostradorMonitor(private val capacidad: Int) : Mostrador {
+
+    private val barras = ArrayDeque<Barra>()
+    private val monitor = Object()
+
     override fun poner(barra: Barra) {
-        TODO("Práctica 3.a")
+        synchronized(monitor) {
+            while (barras.size >= capacidad) {
+                monitor.wait()
+            }
+
+            barras.addLast(barra)
+            monitor.notifyAll()
+        }
     }
 
     override fun sacar(): Barra {
-        TODO("Práctica 3.a")
+        synchronized(monitor) {
+            while (barras.isEmpty()) {
+                monitor.wait()
+            }
+
+            val barra = barras.removeFirst()
+            monitor.notifyAll()
+
+            return barra
+        }
     }
 }
 
+
 /** TODO b: la misma clase usando una ArrayBlockingQueue (sin synchronized ni wait). */
 class MostradorCola(capacidad: Int) : Mostrador {
+
+    private val cola = ArrayBlockingQueue<Barra>(capacidad)
+
     override fun poner(barra: Barra) {
-        TODO("Práctica 3.b")
+        cola.put(barra)
     }
 
     override fun sacar(): Barra {
-        TODO("Práctica 3.b")
+        return cola.take()
     }
 }
 
@@ -61,15 +88,34 @@ fun simular(mostrador: Mostrador) {
             }
         }
     }
+
     val clientes = List(CLIENTES) { c ->
         thread(name = "cliente-$c") {
             var compradas = 0
+
             // TODO c: sacar barras hasta recibir CERRADO; contar las compradas y dormir 100 ms por barra.
+            while (true) {
+                val barra = mostrador.sacar()
+
+                if (barra == CERRADO) {
+                    break
+                }
+
+                compradas++
+                Thread.sleep(100)
+            }
+
             println("cliente-$c ha comprado $compradas barras")
         }
     }
+
     hornos.forEach { it.join() }
+
     // TODO d: cuando los hornos terminan, poner una barra CERRADO por cada cliente.
+    repeat(CLIENTES) {
+        mostrador.poner(CERRADO)
+    }
+
     clientes.forEach { it.join() }
 }
 
