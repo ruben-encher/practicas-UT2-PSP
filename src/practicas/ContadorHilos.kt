@@ -1,7 +1,8 @@
-package es.dam.psp.ut2.practicas
+package practicas
 
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import kotlin.time.measureTime
 
@@ -24,27 +25,98 @@ data class Recuento(val fichero: String, val lineas: Long, val palabras: Long)
  * Varios hilos usarán el mismo mapa a la vez: usa una operación atómica de ConcurrentHashMap (merge).
  */
 fun contar(fichero: File, frecuencias: ConcurrentHashMap<String, Long>): Recuento {
-    TODO("Práctica 4.a")
+    var lineas = 0L
+    var palabras = 0L
+
+    fichero.forEachLine { linea ->
+        lineas++
+
+        val palabrasLinea = Regex("[\\p{L}\\p{N}]+")
+            .findAll(linea.lowercase())
+
+        for (palabra in palabrasLinea) {
+            val texto = palabra.value
+            palabras++
+
+            frecuencias.merge(texto, 1L, Long::plus)
+        }
+    }
+
+    return Recuento(fichero.name, lineas, palabras)
 }
 
 /**
  * TODO b: procesa todos los ficheros con un pool fijo de [hilos] hilos:
- *  una Callable por fichero, invokeAll, recoger los Future y cerrar el pool (shutdown).
+ * una Callable por fichero, invokeAll, recoger los Future y cerrar el pool (shutdown).
  */
-fun procesar(ficheros: List<File>, hilos: Int, frecuencias: ConcurrentHashMap<String, Long>): List<Recuento> {
-    TODO("Práctica 4.b")
+fun procesar(
+    ficheros: List<File>,
+    hilos: Int,
+    frecuencias: ConcurrentHashMap<String, Long>
+): List<Recuento> {
+
+    val pool = Executors.newFixedThreadPool(hilos)
+
+    try {
+        val tareas = ficheros.map { fichero ->
+            Callable {
+                contar(fichero, frecuencias)
+            }
+        }
+
+        val resultados = pool.invokeAll(tareas)
+
+        return resultados.map { futuro ->
+            futuro.get()
+        }
+
+    } finally {
+        pool.shutdown()
+    }
 }
 
 fun main() {
     // Ruta relativa: datos/ en la raíz del proyecto hilos (el directorio de trabajo de IntelliJ).
-    val ficheros = File("datos").listFiles { f -> f.extension == "txt" }?.sortedBy { it.name }
-    if (ficheros.isNullOrEmpty()) { println("Ejecuta antes GeneradorDatos.kt"); return }
+    val listaFicheros = File("datos").listFiles { fichero ->
+        fichero.extension == "txt"
+    }
+
+    val ficheros = listaFicheros?.sortedBy { fichero ->
+        fichero.name
+    }
+
+    if (ficheros.isNullOrEmpty()) {
+        println("Ejecuta antes GeneradorDatos.kt")
+        return
+    }
+
     println("Núcleos: ${Runtime.getRuntime().availableProcessors()}")
 
     for (n in listOf(1, 2, 4, 8)) {
         val frecuencias = ConcurrentHashMap<String, Long>()
         lateinit var r: List<Recuento>           // se asigna dentro de measureTime
-        val t = measureTime { r = procesar(ficheros, n, frecuencias) }
+        val t = measureTime {
+            r = procesar(ficheros, n, frecuencias)
+        }
+
         // TODO c: muestra, para cada n, el tiempo, el total de palabras y las 3 palabras más frecuentes.
+        var totalPalabras = 0L
+
+        for (recuento in r) {
+            totalPalabras += recuento.palabras
+        }
+
+        val masFrecuentes = frecuencias.entries.sortedWith(
+            compareByDescending { entrada -> entrada.value }
+        ).take(3)
+
+        println("\nHilos: $n")
+        println("Tiempo: $t")
+        println("Total de palabras: $totalPalabras")
+
+        println("3 palabras más frecuentes:")
+        for (entrada in masFrecuentes) {
+            println("${entrada.key}: ${entrada.value}")
+        }
     }
 }

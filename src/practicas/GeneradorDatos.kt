@@ -1,4 +1,4 @@
-package es.dam.psp.ut2.practicas
+package practicas
 
 import java.io.File
 import kotlin.random.Random
@@ -25,7 +25,7 @@ fun main() {
     for (f in 1..8) {
         val fichero = File(carpeta, "texto%02d.txt".format(f))
         fichero.bufferedWriter().use { w ->
-            repeat(40_000 + f * 5_000) {                      // líneas por fichero
+            repeat(40_000 + f * 5_000) {                     // líneas por fichero
                 val palabras = 4 + rnd.nextInt(12)
                 w.write(List(palabras) { vocabulario[rnd.nextInt(vocabulario.size)] }.joinToString(" "))
                 w.newLine()
